@@ -16,6 +16,7 @@
 # under the License.
 from __future__ import annotations
 
+import io
 import json
 import pickle
 from abc import ABC, abstractmethod
@@ -77,12 +78,52 @@ class JsonKeyValueCodec(KeyValueCodec):
             raise KeyValueCodecDecodeException(str(ex)) from ex
 
 
+_ALLOWED_PICKLE_CLASSES: dict[str, set[str]] = {
+    "builtins": {
+        "bytearray",
+        "complex",
+        "frozenset",
+        "object",
+        "range",
+        "set",
+        "slice",
+    },
+    "collections": {
+        "OrderedDict",
+        "defaultdict",
+        "deque",
+    },
+    "datetime": {
+        "date",
+        "datetime",
+        "time",
+        "timedelta",
+        "timezone",
+    },
+    "decimal": {
+        "Decimal",
+    },
+}
+
+
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Unpickler that only allows deserialization of safe built-in types."""
+
+    def find_class(self, module: str, name: str) -> type:
+        allowed = _ALLOWED_PICKLE_CLASSES.get(module)
+        if allowed is None or name not in allowed:
+            raise pickle.UnpicklingError(
+                f"Deserialization of {module}.{name} is not allowed"
+            )
+        return super().find_class(module, name)
+
+
 class PickleKeyValueCodec(KeyValueCodec):
     def encode(self, value: dict[Any, Any]) -> bytes:
         return pickle.dumps(value)
 
     def decode(self, value: bytes) -> dict[Any, Any]:
-        return pickle.loads(value)  # noqa: S301
+        return _RestrictedUnpickler(io.BytesIO(value)).load()
 
 
 class MarshmallowKeyValueCodec(JsonKeyValueCodec):
