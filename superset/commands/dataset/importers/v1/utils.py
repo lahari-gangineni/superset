@@ -19,6 +19,7 @@ import logging
 import re
 from typing import Any
 from urllib import request
+from urllib.parse import urlparse
 
 import pandas as pd
 from flask import current_app as app
@@ -206,7 +207,14 @@ def load_data(data_uri: str, dataset: SqlaTable, database: Database) -> None:
 
     validate_data_uri(data_uri)
     logger.info("Downloading data from %s", data_uri)
-    data = request.urlopen(data_uri)  # pylint: disable=consider-using-with  # noqa: S310
+
+    parsed_uri = urlparse(data_uri)
+    if parsed_uri.scheme in ("http", "https"):
+        data = request.urlopen(data_uri)  # pylint: disable=consider-using-with  # noqa: S310
+    elif parsed_uri.scheme == "file":
+        data = open(parsed_uri.path, "rb")  # pylint: disable=consider-using-with
+    else:
+        raise DatasetForbiddenDataURI()
     if data_uri.endswith(".gz"):
         data = gzip.open(data)
     df = pd.read_csv(data, encoding="utf-8")
