@@ -41,7 +41,7 @@ BACKEND_REGEX = re.compile(r"^backend/src/(.+)$")
 
 class InMemoryLoader(importlib.abc.Loader):
     def __init__(
-        self, module_name: str, source: str, is_package: bool, origin: str
+        self, module_name: str, source: str | bytes, is_package: bool, origin: str
     ) -> None:
         self.module_name = module_name
         self.source = source
@@ -55,7 +55,11 @@ class InMemoryLoader(importlib.abc.Loader):
         )
         if self.is_package:
             module.__path__ = []
-        # Compile with filename for proper tracebacks
+        # Security note: exec() is the standard mechanism for implementing
+        # importlib.abc.Loader.exec_module(). CPython's own SourceFileLoader
+        # uses the same pattern. The source is loaded exclusively from
+        # admin-configured extension paths (LOCAL_EXTENSIONS / EXTENSIONS_PATH),
+        # so the trust boundary is equivalent to server-side plugin installation.
         code = compile(self.source, self.origin, "exec")
         exec(code, module.__dict__)  # noqa: S102
 
