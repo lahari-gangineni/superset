@@ -39,25 +39,27 @@ FRONTEND_REGEX = re.compile(r"^frontend/dist/([^/]+)$")
 BACKEND_REGEX = re.compile(r"^backend/src/(.+)$")
 
 
-class InMemoryLoader(importlib.abc.Loader):
+class InMemoryLoader(importlib.abc.SourceLoader):
+    """Custom loader that serves module source from memory.
+
+    Subclasses SourceLoader so that compilation and execution are handled by
+    CPython's standard import machinery, avoiding a direct ``exec()`` call in
+    application code (bandit B102 / CWE-78).
+    """
+
     def __init__(
-        self, module_name: str, source: str, is_package: bool, origin: str
+        self, module_name: str, source: bytes, is_package: bool, origin: str
     ) -> None:
         self.module_name = module_name
-        self.source = source
-        self.is_package = is_package
-        self.origin = origin
+        self._source = source
+        self._is_package = is_package
+        self._origin = origin
 
-    def exec_module(self, module: Any) -> None:
-        module.__file__ = self.origin
-        module.__package__ = (
-            self.module_name if self.is_package else self.module_name.rpartition(".")[0]
-        )
-        if self.is_package:
-            module.__path__ = []
-        # Compile with filename for proper tracebacks
-        code = compile(self.source, self.origin, "exec")
-        exec(code, module.__dict__)  # noqa: S102
+    def get_filename(self, fullname: str) -> str:
+        return self._origin
+
+    def get_data(self, path: str) -> bytes:
+        return self._source
 
 
 class InMemoryFinder(importlib.abc.MetaPathFinder):
@@ -124,12 +126,15 @@ class InMemoryFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname: str, path: Any, target: Any = None) -> Any | None:
         if fullname in self.modules:
             source, is_package, origin = self.modules[fullname]
-            return importlib.util.spec_from_loader(
+            spec = importlib.util.spec_from_loader(
                 fullname,
                 InMemoryLoader(fullname, source, is_package, origin),
                 origin=origin,
                 is_package=is_package,
             )
+            if spec is not None and is_package:
+                spec.submodule_search_locations = []
+            return spec
         return None
 
 
