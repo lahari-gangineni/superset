@@ -57,7 +57,7 @@ class InMemoryLoader(importlib.abc.Loader):
             module.__path__ = []
         # Compile with filename for proper tracebacks
         code = compile(self.source, self.origin, "exec")
-        exec(code, module.__dict__)  # noqa: S102
+        exec(code, module.__dict__)  # nosec B102  # noqa: S102
 
 
 class InMemoryFinder(importlib.abc.MetaPathFinder):
