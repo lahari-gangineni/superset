@@ -20,7 +20,13 @@ from typing import Any, Optional
 
 from flask import Flask
 from flask_babel import lazy_gettext as _
-from sqlalchemy import text, TypeDecorator
+from sqlalchemy import (
+    column as sa_column,
+    select,
+    table as sa_table,
+    text,
+    TypeDecorator,
+)
 from sqlalchemy.engine import Connection, Dialect, Row
 from sqlalchemy_utils import EncryptedType as SqlaEncryptedType
 
@@ -138,7 +144,8 @@ class SecretsMigrator:
     def _select_columns_from_table(
         conn: Connection, column_names: list[str], table_name: str
     ) -> Row:
-        return conn.execute(f"SELECT id, {','.join(column_names)} FROM {table_name}")  # noqa: S608
+        cols = [sa_column("id")] + [sa_column(name) for name in column_names]
+        return conn.execute(select(*cols).select_from(sa_table(table_name)))
 
     def _re_encrypt_row(
         self,
