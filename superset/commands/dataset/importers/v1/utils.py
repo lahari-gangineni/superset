@@ -19,6 +19,7 @@ import logging
 import re
 from typing import Any
 from urllib import request
+from urllib.parse import urlparse
 
 import pandas as pd
 from flask import current_app as app
@@ -88,6 +89,10 @@ def validate_data_uri(data_uri: str) -> None:
     :param data_uri:
     :return:
     """
+    parsed = urlparse(data_uri)
+    if parsed.scheme not in ("http", "https"):
+        raise DatasetForbiddenDataURI()
+
     allowed_urls = app.config["DATASET_IMPORT_ALLOWED_DATA_URLS"]
     for allowed_url in allowed_urls:
         try:
