@@ -16,6 +16,7 @@
 # under the License.
 from __future__ import annotations
 
+import io
 import json
 import pickle
 from abc import ABC, abstractmethod
@@ -77,12 +78,26 @@ class JsonKeyValueCodec(KeyValueCodec):
             raise KeyValueCodecDecodeException(str(ex)) from ex
 
 
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Unpickler that only allows safe built-in types."""
+
+    _ALLOWED_CLASSES: dict[str, set[str]] = {
+        "builtins": {"set", "frozenset", "complex"},
+    }
+
+    def find_class(self, module: str, name: str) -> type:
+        allowed = self._ALLOWED_CLASSES.get(module)
+        if not allowed or name not in allowed:
+            raise pickle.UnpicklingError(f"Unpickling of {module}.{name} is forbidden")
+        return super().find_class(module, name)
+
+
 class PickleKeyValueCodec(KeyValueCodec):
     def encode(self, value: dict[Any, Any]) -> bytes:
         return pickle.dumps(value)
 
     def decode(self, value: bytes) -> dict[Any, Any]:
-        return pickle.loads(value)  # noqa: S301
+        return _RestrictedUnpickler(io.BytesIO(value)).load()
 
 
 class MarshmallowKeyValueCodec(JsonKeyValueCodec):
