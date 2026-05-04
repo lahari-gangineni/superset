@@ -57,7 +57,12 @@ class InMemoryLoader(importlib.abc.Loader):
             module.__path__ = []
         # Compile with filename for proper tracebacks
         code = compile(self.source, self.origin, "exec")
-        exec(code, module.__dict__)  # noqa: S102
+        # exec() is required by the importlib.abc.Loader protocol; there is no
+        # alternative API for executing module code during import.  The source
+        # is loaded from admin-configured extension bundles, not from end-user
+        # input, so the trust boundary is equivalent to installing a Python
+        # package on the server.
+        exec(code, module.__dict__)  # nosec B102  # noqa: S102
 
 
 class InMemoryFinder(importlib.abc.MetaPathFinder):
