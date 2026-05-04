@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import sys
+import types
 from pathlib import Path
 from typing import Any, Generator, Iterable, Tuple
 from zipfile import ZipFile
@@ -39,25 +40,37 @@ FRONTEND_REGEX = re.compile(r"^frontend/dist/([^/]+)$")
 BACKEND_REGEX = re.compile(r"^backend/src/(.+)$")
 
 
-class InMemoryLoader(importlib.abc.Loader):
+class InMemoryLoader(importlib.abc.InspectLoader):
     def __init__(
-        self, module_name: str, source: str, is_package: bool, origin: str
+        self, module_name: str, source: str | bytes, is_package: bool, origin: str
     ) -> None:
         self.module_name = module_name
-        self.source = source
-        self.is_package = is_package
+        self._source = source
+        self._is_package = is_package
         self.origin = origin
+
+    def is_package(self, fullname: str) -> bool:
+        return self._is_package
+
+    def get_source(self, fullname: str) -> str:
+        if isinstance(self._source, bytes):
+            return self._source.decode("utf-8")
+        return self._source
+
+    def get_code(self, fullname: str) -> types.CodeType:
+        source = self.get_source(fullname)
+        return compile(source, self.origin, "exec")
 
     def exec_module(self, module: Any) -> None:
         module.__file__ = self.origin
         module.__package__ = (
-            self.module_name if self.is_package else self.module_name.rpartition(".")[0]
+            self.module_name
+            if self._is_package
+            else self.module_name.rpartition(".")[0]
         )
-        if self.is_package:
+        if self._is_package:
             module.__path__ = []
-        # Compile with filename for proper tracebacks
-        code = compile(self.source, self.origin, "exec")
-        exec(code, module.__dict__)  # noqa: S102
+        super().exec_module(module)
 
 
 class InMemoryFinder(importlib.abc.MetaPathFinder):
