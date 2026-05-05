@@ -132,19 +132,20 @@ def open_sql_lab_with_context(
         if request.dataset_in_context:
             # Add dataset context as a comment in the SQL if no SQL provided
             if not request.sql:
+                quote = database.quote_identifier
                 context_comment = (
                     f"-- Context: Working with dataset '{request.dataset_in_context}'\n"
                     f"-- Database: {database.database_name}\n"
                 )
                 if request.schema_name:
                     context_comment += f"-- Schema: {request.schema_name}\n"
-                    table_reference = (
-                        f"{request.schema_name}.{request.dataset_in_context}"
-                    )
+                    quoted_schema = quote(request.schema_name)
+                    quoted_table = quote(request.dataset_in_context)
+                    table_reference = f"{quoted_schema}.{quoted_table}"
                 else:
-                    table_reference = request.dataset_in_context
+                    table_reference = quote(request.dataset_in_context)
 
-                context_comment += f"\nSELECT * FROM {table_reference} LIMIT 100;"
+                context_comment += f"\nSELECT * FROM {table_reference} LIMIT 100;"  # noqa: S608
                 params["sql"] = context_comment
 
         # Construct SQL Lab URL with full base URL
